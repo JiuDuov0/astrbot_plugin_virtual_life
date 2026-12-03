@@ -4,3 +4,4 @@ __pycache__/
 data/
 preview_output/
 .token-budget-tmp/
+/.vs

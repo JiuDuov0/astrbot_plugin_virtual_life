@@ -49,6 +49,7 @@ class SmartContextInjector:
         long_term,
         user_text: str,
         participant_context: str = "",
+        include_timeline: bool = True,
     ) -> tuple[str, tuple[str, ...], int]:
         limit = self._max_chars()
         current = self._current_item(plan, now)
@@ -67,7 +68,7 @@ class SmartContextInjector:
             sections.append(participant_context)
 
         base_module_enabled = bool(self.settings.get("base_module_enable", False))
-        if base_module_enabled and current:
+        if include_timeline and base_module_enabled and current:
             modules.append("base")
             if not schedule_matched:
                 sections.append(self._base_section(plan, now, current))
@@ -84,7 +85,7 @@ class SmartContextInjector:
                 "用户明确请求完整信息：必须优先调用 "
                 "get_long_term_timeline，不要凭当前摘要补全未查询的数据。"
             )
-        if schedule_matched and current:
+        if include_timeline and schedule_matched and current:
             modules.append("schedule")
             sections.append(self._schedule_section(plan, now, current))
         if long_term_matched:

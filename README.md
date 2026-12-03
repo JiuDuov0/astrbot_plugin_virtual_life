@@ -4,11 +4,11 @@
 
 <h1 align="center">虚拟人生（Virtual Life）</h1>
 
-<p align="center">为机器人维护连续的虚拟人生：长期时间表、每日日程、穿搭、当前状态与主动消息。</p>
+<p align="center">为 AstrBot 人格维护连续的生活状态，让日程、穿搭和对话随时间自然变化。</p>
 
-> 喜欢本插件的朋友可以点一个 `Star⭐`，也欢迎在 Issues 里提出建议或反馈问题。也欢迎给插件提交 PR，帮助完善功能或修复问题。
+**版本：** `v1.12.2-custom` · **作者：** JiuDuo · **仓库：** [astrbot_plugin_virtual_life](https://github.com/JiuDuov0/astrbot_plugin_virtual_life) · **AstrBot：** 4.26.0 及以上
 
-> 推荐可联动插件 [Personal Network](https://cloud.astrbot.app/plugin/FloranceYeh/astrbot_plugin_personal_network)
+使用中遇到问题或有改进建议，欢迎通过 [Issues](https://github.com/JiuDuov0/astrbot_plugin_virtual_life/issues) 反馈，也欢迎提交 Pull Request。
 
 ## 功能
 
@@ -21,8 +21,7 @@
 - **日程要求**：管理员可通过命令或 LLM Tool 为未来单日或日期区间添加一次性生成要求，成功生成后按日期消费。
 - **可视化查询**：日程时间轴、穿搭、大时间表草稿、阶段列表和详情均可渲染为图片，渲染失败时自动回退为文字。
 - **安全边界**：主动消息使用独立的私聊、群聊 UMO 白名单；回复延迟公开提示不暴露具体活动和地点，内部状态只临时提供给 LLM。
-
-- **与 Personal Network 联动**：推荐配合 [astrbot_plugin_personal_network](https://github.com/FloranceYeh/astrbot_plugin_personal_network) 使用。Virtual Life 负责让人格拥有连续的日程、状态和主动行为，Personal Network 负责保存这些生活中出现的人物、长期关系和共同经历；组合后，虚拟日程不再只围绕抽象活动生成，而可以延续人格已有的人际关系。
+- **人际网络联动**：可选配合 [Personal Network](https://github.com/FloranceYeh/astrbot_plugin_personal_network)，将日程与人物关系、共同经历关联。
 
 ## 安装
 
@@ -38,11 +37,11 @@
 
 可选择以下任一方式：
 
-1. **控制面板安装**：在 AstrBot 插件管理页面选择通过仓库链接安装，输入 `https://github.com/FloranceYeh/astrbot_plugin_virtual_life`。
+1. **控制面板安装**：在 AstrBot 插件管理页面选择通过仓库链接安装，输入 `https://github.com/JiuDuov0/astrbot_plugin_virtual_life`。
 2. **Git 克隆**：在 AstrBot 的 `data/plugins` 目录执行：
 
    ```bash
-   git clone https://github.com/FloranceYeh/astrbot_plugin_virtual_life.git
+   git clone https://github.com/JiuDuov0/astrbot_plugin_virtual_life.git
    ```
 
 3. **下载插件**：下载仓库 ZIP 并解压到 `data/plugins/astrbot_plugin_virtual_life`。
@@ -51,7 +50,15 @@
 
 </details>
 
-完整版本历史见 `CHANGELOG.md`。
+完整版本历史见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 快速开始
+
+1. 安装并重载插件，在配置中按需选择日程模型；留空时使用当前供应商。
+2. 使用 `/虚拟日程 查看` 查看当前人格的日程，使用 `/虚拟日程 穿搭` 查看穿搭。
+3. 如需长期规划，使用 `/大时间表 生成` 创建草稿，再使用 `/大时间表 批准` 使其生效。
+4. 如需主动消息，管理员可在目标会话执行 `/虚拟人生 订阅会话`；不订阅也可以使用日程查询和普通聊天状态注入。
+5. 按需在「智能注入」中选择当前时间轴注入方式及随机概率；具体规则见[智能状态注入](#智能状态注入)。
 
 ### 图片预览脚本
 
@@ -88,7 +95,9 @@ python scripts/render_image_preview.py --view all --output-dir preview_output
 - `prompt_settings`（提示词与模板）：集中管理所有生成提示词与模板，配置界面默认折叠
 - `prompt_settings.generation_retry_prompt_template`（生成重试纠错模板）：生成纠错提示模板，可使用 `{mode}`、`{attempt}`、`{error}`、`{previous_output}`；上次输出最多注入 `12000` 个字符
 - `smart_context_injection.enable`（启用智能注入）：普通聊天智能状态注入总开关，默认启用；不额外调用 LLM
-- `smart_context_injection.base_module_enable`（注入基础状态）：是否始终注入当前基础状态，默认启用；关闭后仅在关键词命中时注入对应模块
+- `smart_context_injection.injection_mode`（当前时间轴注入方式）：默认「总是注入」，也可选择「仅第一次注入」「随机注入」或「第一次+随机注入」
+- `smart_context_injection.random_probability`（时间轴随机注入概率）：默认 `0.50`，范围 `0–1`，最多两位小数；`0` 不随机注入，`1` 每次随机注入。非法概率会记录错误并跳过时间轴注入，其他模块不受影响
+- `smart_context_injection.base_module_enable`（注入基础状态）：时间轴注入方式允许时是否注入当前基础状态，默认启用；关闭后仅在关键词命中时注入对应模块
 - `smart_context_injection.max_chars`（注入长度上限）：注入内容总字符上限，默认 `1600`，可设置 `400-8000`
 - `smart_context_injection.long_term_milestone_days`（里程碑窗口）：注入近期里程碑的未来天数，默认 `7`，可设置 `0-90`
 - `smart_context_injection`（智能注入）直接读取配置中的 `outfit_keywords`（穿搭关键词）、`underwear_keywords`（内衣关键词）、`schedule_keywords`（日程关键词）、`long_term_keywords`（大时间表关键词）、`full_schedule_keywords`（完整日程关键词）和 `full_long_term_keywords`（完整大时间表关键词）；列表为空时对应模块不会触发
@@ -223,7 +232,20 @@ blocked: probability(0.2, random(300, 1200), remaining)
 
 ## 智能状态注入
 
-启用 `smart_context_injection` 后，插件根据本地关键词注入需要的摘要，不额外请求 LLM。默认始终注入基础状态（当前时间、活动、地点、状态和可打扰程度）；关闭 `base_module_enable` 后仅在关键词命中时注入对应模块。启用 Personal Network 集成时，若当前日程时段含 `participant_ids`，还会注入当前时段的参与人物信息：
+启用 `smart_context_injection` 后，插件根据本地关键词注入需要的摘要，不额外请求 LLM。默认始终注入基础状态（当前时间、活动、地点、状态和可打扰程度）；关闭 `base_module_enable` 后仅在关键词命中时注入对应模块。启用 Personal Network 集成时，若当前日程时段含 `participant_ids`，还会注入当前时段的参与人物信息。
+
+时间轴注入方式仅控制基础状态和日程摘要，不影响穿搭、大时间表、参与人物和完整信息的 Tool 调用提示：
+
+| 注入方式 | 当前时间轴行为 |
+| --- | --- |
+| 总是注入 | 每次符合条件时注入，是默认方式。 |
+| 仅第一次注入 | 当前会话在当前时段实际注入一次后，不再注入该时段。 |
+| 随机注入 | 每次按配置概率决定是否注入。 |
+| 第一次+随机注入 | 当前时段首次注入后，后续按配置概率注入。 |
+
+随机概率范围为 `0–1`，最多两位小数，默认 `0.50`；`0` 不随机注入，`1` 每次随机注入。「第一次+随机注入」在概率为 `0` 时仍会注入首次。
+
+首次注入按会话、人格、日程日期和当前时段分别记录并持久化：群聊中所有成员共用该群的记录，不同私聊互不影响。切换时段后可再次首次注入；如果没有实际注入当前状态，不会消耗首次机会。智能注入内容是临时的，首次注入不会保证在后续请求中保留。主动消息的日程上下文不受此设置影响。
 
 - 穿搭词追加外显穿搭；只有明确内衣、内裤、打底、贴身等词才追加内衣、内裤与打底信息。
 - 日程词追加当前时间、活动、地点、状态、可打扰程度、主题、心情、当前时段和下一项活动。
@@ -292,6 +314,7 @@ blocked: probability(0.2, random(300, 1200), remaining)
 
 - `plans.json`：人格日程及按人格保存的待消费日程要求
 - `sessions.json`：会话预算、未回复与睡眠抽签状态
+- `timeline_injections.json`：各会话、人格当前日期已注入的时间轴时段
 - `long_term_timelines.json`：按人格保存已批准阶段、待批准草稿和管理员通知会话
 
 文件使用异步锁和临时文件替换写入。日程生成不读取任何具体会话历史；只有为目标会话生成最终主动消息时才读取该会话最近记录。主动消息成功发送后会以系统触发说明和 assistant 正文写入当前 AstrBot 对话历史，使后续对话能够感知已发送内容；没有当前对话时会自动创建。
@@ -306,7 +329,7 @@ blocked: probability(0.2, random(300, 1200), remaining)
 
 | 操作 | 单次请求估算区间 | 说明 |
 | --- | ---: | --- |
-| 普通聊天智能注入 | 64-542 输入 Token | 基础状态默认始终注入；关闭 `base_module_enable` 且未命中关键词时为 0。 |
+| 普通聊天智能注入 | 64-542 输入 Token | 默认模式下基础状态始终注入；其他模式可能跳过时间轴，无其他模块时为 0。 |
 | 完整虚拟日程首轮生成 | 2,200-2,500 Token | 约 1,730-1,900 输入 + 约 450-600 输出；输入已含启用人际网络时的关系上下文。 |
 | 新人物自动生成（附加） | 约 550 Token | 命中 `new_character_probability` 时单独调用一次 LLM，约 406 输入 + 约 148 输出。 |
 | 重写日程 | 1,300-1,700 Token | 约 1,200 输入 + 约 200 输出；旧日程、穿搭和长期约束越详细，输入越高。 |
@@ -317,7 +340,7 @@ blocked: probability(0.2, random(300, 1200), remaining)
 
 ### 智能状态注入
 
-智能注入不额外调用 LLM；这些 Token 会作为普通聊天上下文的一部分。基础模块默认开启，此时至少注入 `64` Token；关闭 `base_module_enable` 且未命中关键词时增加 `0` Token。下表按开启基础模块计算；命中日程时基础状态不会重复注入。样本基础状态为 `64` Token，全部模块同时命中时为 `452` Token，命中当前时段参与人物时最高约 `542` Token，并受 `smart_context_injection.max_chars` 限制。
+智能注入不额外调用 LLM；这些 Token 会作为普通聊天上下文的一部分。默认模式且基础模块开启时，样本至少注入 `64` Token；其他模式可能跳过时间轴，且没有其他注入内容时增加 `0` Token。下表按默认模式且开启基础模块计算；命中日程时基础状态不会重复注入。样本基础状态为 `64` Token，全部模块同时命中时为 `452` Token，命中当前时段参与人物时最高约 `542` Token，并受 `smart_context_injection.max_chars` 限制。
 
 | 命中内容 | 总输入 Token | 相对基础状态增加 |
 | --- | ---: | ---: |

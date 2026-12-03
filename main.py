@@ -42,6 +42,7 @@ from .core.reply_delay import (
 )
 from .core.runtime import SchedulerRuntime
 from .core.storage import PluginStorage
+from .core.timeline_injection import TimelineInjectionTracker
 from .core.utils import (
     deterministic_int,
     deterministic_probability,
@@ -76,6 +77,7 @@ class ProactiveVirtualDailyPlugin(Star):
         self.smart_context_injector = SmartContextInjector(
             self.config.get("smart_context_injection", {}) or {},
         )
+        self.timeline_injection_tracker = TimelineInjectionTracker(self.data_dir)
         self.reply_delay_policy = ReplyDelayPolicy(
             self.config.get("reply_delay_settings", {}) or {},
         )
@@ -108,6 +110,7 @@ class ProactiveVirtualDailyPlugin(Star):
 
     async def initialize(self) -> None:
         await self.storage.load()
+        await self.timeline_injection_tracker.load()
         await self.long_term.load()
         await self.image_renderer.cleanup()
         schedule_settings = self.config.get("schedule_settings", {}) or {}
@@ -1500,13 +1503,19 @@ class ProactiveVirtualDailyPlugin(Star):
             participant_context = await self._personal_network_participants_context(
                 persona.id, current_item.participant_ids
             )
-        injection, modules, limit = self.smart_context_injector.build_details(
+        decisions = event.get_extra("virtual_life_timeline_injection_decisions", {})
+        injection, modules, limit = await self.timeline_injection_tracker.build(
+            self.smart_context_injector,
+            event.unified_msg_origin,
             plan,
             now,
             self.long_term,
             event.get_message_str(),
-            participant_context=participant_context,
+            participant_context,
+            decisions,
+            lambda error: logger.error("[虚拟人生] 智能注入配置错误：%s", error),
         )
+        event.set_extra("virtual_life_timeline_injection_decisions", decisions)
         if injection:
             req.extra_user_content_parts.append(TextPart(text=injection).mark_as_temp())
             logger.info(

@@ -353,10 +353,26 @@
         "hint": "按下方配置的关键词注入状态，不额外调用 LLM。",
         "default": true
       },
+      "injection_mode": {
+        "description": "当前时间轴注入方式",
+        "type": "string",
+        "hint": "仅控制当前时间轴状态；群聊按群会话、私聊按私聊会话和当前时段分别记录首次注入。",
+        "condition": {"enable": true},
+        "options": ["总是注入", "仅第一次注入", "随机注入", "第一次+随机注入"],
+        "default": "总是注入"
+      },
+      "random_probability": {
+        "description": "时间轴随机注入概率",
+        "type": "float",
+        "hint": "随机模式使用，范围 0-1，最多两位小数；0 不随机注入，1 每次随机注入。首次+随机模式的首次仍必定注入。",
+        "condition": {"enable": true},
+        "slider": {"min": 0, "max": 1, "step": 0.01},
+        "default": 0.5
+      },
       "base_module_enable": {
         "description": "注入基础状态",
         "type": "bool",
-        "hint": "始终注入当前时间、活动、地点和状态；关闭后只注入关键词命中的模块。",
+        "hint": "在时间轴注入方式允许时注入当前时间、活动、地点和状态；关闭后只注入关键词命中的模块。",
         "default": true
       },
       "max_chars": {

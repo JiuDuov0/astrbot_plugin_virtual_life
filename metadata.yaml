@@ -1,9 +1,9 @@
 name: astrbot_plugin_virtual_life
 display_name: 虚拟人生
 desc: 按人格管理长期阶段、虚拟日程、穿搭与主动消息，按可打扰程度延迟回复。
-version: v1.12.2
-author: Florance
-repo: https://github.com/FloranceYeh/astrbot_plugin_virtual_life
+version: v1.12.2-custom
+author: JiuDuo
+repo: https://github.com/JiuDuov0/astrbot_plugin_virtual_life
 astrbot_version: ">=4.26.0"
 support_platforms:
   - aiocqhttp
