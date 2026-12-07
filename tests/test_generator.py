@@ -264,7 +264,7 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan.status, "ok")
         self.assertEqual(len(plan.proactive_windows), 1)
         self.assertEqual(provider.calls, 2)
-        self.assertIn("面向好友数量 3 超过预算上限 2", provider.prompts[1])
+        self.assertIn("面向好友数量 3 不在允许范围 0–2 内", provider.prompts[1])
 
     async def test_window_budget_caps_injected_into_prompt(self):
         provider = Provider([valid_json()])
@@ -278,7 +278,7 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
 
         await generator.generate(date(2026, 7, 14), PersonaContext("alice", "persona"))
 
-        self.assertIn("主动消息预算约束", provider.prompts[0])
+        self.assertIn("主动窗口数量约束", provider.prompts[0])
         self.assertIn("不得超过 4 个", provider.prompts[0])
         self.assertIn("不得超过 2 个", provider.prompts[0])
         self.assertEqual(provider.calls, 1)
@@ -289,7 +289,7 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
 
         await generator.generate(date(2026, 7, 14), PersonaContext("alice", "persona"))
 
-        self.assertNotIn("主动消息预算约束", provider.prompts[0])
+        self.assertNotIn("主动窗口数量约束", provider.prompts[0])
         self.assertEqual(provider.calls, 1)
 
     async def test_window_cap_applies_only_to_enabled_session_types(self):
@@ -313,8 +313,91 @@ class GeneratorTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(plan.status, "ok")
         self.assertEqual(len(plan.proactive_windows), 1)
-        self.assertIn("面向群聊数量 2 超过预算上限 1", provider.prompts[1])
+        self.assertIn("面向群聊数量 2 不在允许范围 0–1 内", provider.prompts[1])
         self.assertNotIn("面向好友", provider.prompts[1])
+
+    async def test_configured_ranges_retry_and_count_both_for_each_audience(self):
+        provider = Provider([
+            response_with_windows([window("w1", "private")]),
+            response_with_windows([window("w1", "both"), window("w2", "private", "12:00")]),
+        ])
+        config = generator_config(
+            retries=1,
+            extra_settings={"private_window_min": 2, "private_window_max": 2,
+                            "group_window_min": 1, "group_window_max": 1},
+            session_settings={"friend_settings": {"enable": False},
+                              "group_settings": {"enable": True, "daily_budget_max": 0}},
+        )
+        generator = DailyPlanGenerator(Context(provider), config)
+        plan = await generator.generate(date(2026, 7, 14), PersonaContext("alice", "persona"))
+        self.assertTrue(plan.has_schedule)
+        self.assertEqual(len(plan.proactive_windows), 2)
+        self.assertIn("至少 2 个且不得超过 2 个", provider.prompts[0])
+        self.assertIn("至少 1 个且不得超过 1 个", provider.prompts[0])
+        self.assertIn("面向好友数量 1 不在允许范围 2–2 内", provider.prompts[1])
+        self.assertEqual(provider.calls, 2)
+
+    async def test_configured_zero_range_rejects_both_and_rewrite_enforces_range(self):
+        provider = Provider([
+            response_with_windows([window("w1", "both")]),
+            response_with_windows([window("w1", "private")]),
+        ])
+        generator = DailyPlanGenerator(Context(provider), generator_config(
+            retries=1, extra_settings={"private_window_min": 1, "private_window_max": 1,
+                                       "group_window_min": 0, "group_window_max": 0},
+        ))
+        plan = await generator.rewrite_schedule(existing_plan(), PersonaContext("alice", "persona"))
+        self.assertEqual([item.audience for item in plan.proactive_windows], ["private"])
+        self.assertIn("面向群聊数量 1 不在允许范围 0–0 内", provider.prompts[1])
+
+    async def test_out_of_range_after_retries_fails_generation(self):
+        provider = Provider([valid_json(), valid_json()])
+        generator = DailyPlanGenerator(Context(provider), generator_config(
+            retries=1, extra_settings={"private_window_min": 1, "private_window_max": 1},
+        ))
+        plan = await generator.generate(date(2026, 7, 14), PersonaContext("alice", "persona"))
+        self.assertEqual(plan.status, "failed")
+        self.assertEqual(provider.calls, 2)
+
+    async def test_invalid_ranges_fail_before_calling_provider(self):
+        for name in ("private", "group"):
+            for minimum, maximum in ((-1, 1), (2, 1), (True, 1), (0, 1.5), ("0", 1)):
+                with self.subTest(name=name, minimum=minimum, maximum=maximum):
+                    provider = Provider([])
+                    generator = DailyPlanGenerator(Context(provider), generator_config(
+                        extra_settings={f"{name}_window_min": minimum, f"{name}_window_max": maximum},
+                    ))
+                    plan = await generator.generate(date(2026, 7, 14), PersonaContext("alice", "persona"))
+                    self.assertEqual(plan.status, "failed")
+                    self.assertEqual(provider.calls, 0)
+
+    async def test_private_maximum_and_group_minimum_are_enforced(self):
+        provider = Provider([
+            response_with_windows([window("w1", "private"), window("w2", "private")]),
+            response_with_windows([window("w1", "private")]),
+            response_with_windows([window("w1", "both")]),
+        ])
+        generator = DailyPlanGenerator(Context(provider), generator_config(
+            retries=2, extra_settings={"private_window_min": 0, "private_window_max": 1,
+                                       "group_window_min": 1, "group_window_max": 2},
+        ))
+        plan = await generator.generate(date(2026, 7, 14), PersonaContext("alice", "persona"))
+        self.assertTrue(plan.has_schedule)
+        self.assertEqual(provider.calls, 3)
+        self.assertIn("面向好友数量 2 不在允许范围 0–1 内", provider.prompts[1])
+        self.assertIn("面向群聊数量 0 不在允许范围 1–2 内", provider.prompts[2])
+
+    async def test_outfit_generation_ignores_invalid_window_ranges(self):
+        provider = Provider([json.dumps({"outfit": outfit_payload()}, ensure_ascii=False)])
+        generator = DailyPlanGenerator(Context(provider), generator_config(
+            extra_settings={"private_window_min": 3, "private_window_max": 1},
+        ))
+        plan = await generator.generate(
+            date(2026, 7, 14), PersonaContext("alice", "persona"),
+            include_schedule=False, include_outfit=True,
+        )
+        self.assertTrue(plan.has_outfit)
+        self.assertEqual(provider.calls, 1)
 
     async def test_rewrite_schedule_only_replaces_schedule_fields(self):
         response = json.dumps(

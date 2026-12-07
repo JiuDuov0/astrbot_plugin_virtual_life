@@ -92,6 +92,10 @@ python scripts/render_image_preview.py --view all --output-dir preview_output
 - `schedule_settings.reference_history_days`（历史参考天数）：生成日程时参考的近期自然日天数，默认 `3`，设置为 `0` 可关闭
 - `schedule_settings.history_days`（历史保留天数）：本地保留的日程历史天数，默认 `3`
 - `schedule_settings.generation_retries`（生成重试次数）：生成结果校验失败后的额外重试次数，默认 `2`；每次重试只参考最近一次失败输出
+- `schedule_settings.private_window_min` / `private_window_max`（私聊主动窗口数量下限/上限）：控制日程生成的私聊窗口数，默认 `0–3`
+- `schedule_settings.group_window_min` / `group_window_max`（群聊主动窗口数量下限/上限）：控制日程生成的群聊窗口数，默认 `0–1`
+- 窗口范围为非负整数且下限不能大于上限；`both` 窗口同时计入两种数量。设置 `0–0` 不生成对应受众的窗口。数量在生成和重写日程时校验，不符合时按生成重试配置重试；仅生成穿搭不受影响。旧配置没有这些字段时沿用原有按已启用会话类型预算限制窗口上限的行为
+- 生成窗口数不等于实际发送数：每个订阅会话仍受每日预算、冷却、沉默时间和可打扰概率等限制；沉默主动及睡眠异常也共享发送预算，但不计入日程窗口数量。修改配置后需重新生成日程才生效
 - `prompt_settings`（提示词与模板）：集中管理所有生成提示词与模板，配置界面默认折叠
 - `prompt_settings.generation_retry_prompt_template`（生成重试纠错模板）：生成纠错提示模板，可使用 `{mode}`、`{attempt}`、`{error}`、`{previous_output}`；上次输出最多注入 `12000` 个字符
 - `smart_context_injection.enable`（启用智能注入）：普通聊天智能状态注入总开关，默认启用；不额外调用 LLM
@@ -156,8 +160,9 @@ python scripts/render_image_preview.py --view all --output-dir preview_output
 
 ### 主动消息
 
-- `/主动消息 状态`
-- `/主动消息 立即`（管理员）
+- `/主动消息 状态`：查看当前会话今日发送数、预算及未回复次数
+- `/主动消息 测试`（管理员）：只在发送命令的已订阅私聊或群聊中立即尝试一次沉默主动，不向其他订阅会话发送，也不改变其他会话的发送计数。检查订阅、日程、预算、冷却、未回复次数、睡眠及可打扰概率；成功发送会计入当前会话的预算和未回复次数。测试不等待沉默计时，也不验证日程窗口和定时调度；启用分段时一次主动消息可能拆成多条发送
+- `/主动消息 立即`（管理员）：直接发送测试消息，不检查订阅和自动发送限制，也不计入自动发送预算
 - `/主动消息 执行时间`：列出当前会话全部日程窗口、延迟窗口、沉默主动和睡眠异常的具体执行时间
 
 ## LLM Tools

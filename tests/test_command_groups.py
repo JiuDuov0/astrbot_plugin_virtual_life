@@ -50,7 +50,7 @@ class CommandGroupContractTests(unittest.TestCase):
 
     def test_proactive_commands_share_group(self):
         self.assertIn('@filter.command_group("主动消息")', self.source)
-        for command in ("状态", "立即", "执行时间"):
+        for command in ("状态", "立即", "测试", "执行时间"):
             self.assertIn(f'@proactive_group.command("{command}")', self.source)
         for legacy in ("主动消息状态", "立即主动", "回访列表", "取消回访"):
             self.assertNotIn(f'@filter.command("{legacy}")', self.source)
@@ -108,8 +108,13 @@ class CommandGroupContractTests(unittest.TestCase):
         self.assertEqual(settings["generation_retries"]["default"], 2)
         self.assertTrue(settings["daily_schedule_generation_enable"]["default"])
         self.assertTrue(settings["daily_outfit_generation_enable"]["default"])
+        for key, default in (("private_window_min", 0), ("private_window_max", 3),
+                             ("group_window_min", 0), ("group_window_max", 1)):
+            self.assertEqual(settings[key]["type"], "int")
+            self.assertEqual(settings[key]["default"], default)
         self.assertEqual(prompt_group["type"], "object")
         self.assertTrue(all(item["collapsed"] for item in prompts.values()))
+        self.assertIn("窗口数量与实际发送预算相互独立", schedule_system)
         self.assertIn("timeline 第一项", schedule_system)
         self.assertIn('"timeline"', schedule_system)
         self.assertIn("{outfit_style}", complete_template)

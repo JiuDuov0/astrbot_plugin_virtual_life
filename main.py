@@ -2124,6 +2124,44 @@ class ProactiveVirtualDailyPlugin(Star):
             else "会话状态已变化，测试主动消息未发送。"
         )
 
+    @proactive_group.command("测试")
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    async def test_proactive(self, event: AstrMessageEvent):
+        """立即测试当前订阅会话的沉默主动发送策略。"""
+        umo = event.unified_msg_origin
+        if not self.policy.is_enabled(umo):
+            yield event.plain_result(
+                "当前会话未启用主动消息或不在白名单中，请先使用 /虚拟人生 订阅会话。"
+            )
+            return
+        try:
+            persona, plan = await self._ensure_plan_for_umo(umo)
+            sent, reason = await self._attempt_unsolicited(
+                umo, persona, plan, "会话已经沉默了一段时间，想自然地重新联系", "idle"
+            )
+        except Exception:
+            logger.exception("[虚拟人生] 测试主动消息失败 umo=%s", umo)
+            yield event.plain_result(
+                "主动消息测试失败：生成、发送或状态保存出错，消息可能已经发出，请检查日志。"
+            )
+            return
+        if sent:
+            yield event.plain_result("主动消息测试已发送，已计入今日预算和未回复次数。")
+            return
+        reasons = {
+            "schedule unavailable": "今日没有有效日程",
+            "session disabled or not whitelisted": "当前会话未启用主动消息或不在白名单中",
+            "maximum unanswered count reached": "连续未回复次数已达上限",
+            "daily budget exhausted": "今日主动消息预算已用尽",
+            "cooldown active": "仍处于发送冷却期",
+            "sleeping": "当前处于睡眠时段",
+            "availability probability rejected": "当前时段的可打扰概率未命中",
+            "agent task active": "当前会话正在处理 Agent 任务",
+            "conversation is not idle enough": "生成期间会话状态发生变化",
+        }
+        detail = reasons.get(reason, reason)
+        yield event.plain_result(f"主动消息测试未发送：{detail}。")
+
     @proactive_group.command("执行时间")
     async def proactive_execution_times(self, event: AstrMessageEvent):
         _, plan = await self._ensure_plan_for_umo(event.unified_msg_origin)

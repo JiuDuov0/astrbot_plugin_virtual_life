@@ -63,6 +63,37 @@ class DailyPlanGenerator:
 
         return cap_for("friend_settings"), cap_for("group_settings")
 
+    def _window_count_ranges(
+        self,
+    ) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+        settings = self._settings()
+        legacy_caps = self._window_budget_caps()
+        ranges: list[tuple[int, int] | None] = []
+        for name, default_max, legacy_cap in (
+            ("private", 3, legacy_caps[0]),
+            ("group", 1, legacy_caps[1]),
+        ):
+            min_key = f"{name}_window_min"
+            max_key = f"{name}_window_max"
+            if min_key not in settings and max_key not in settings:
+                ranges.append((0, legacy_cap) if legacy_cap is not None else None)
+                continue
+            minimum = settings.get(min_key, 0)
+            maximum = settings.get(max_key, default_max)
+            if (
+                isinstance(minimum, bool)
+                or isinstance(maximum, bool)
+                or not isinstance(minimum, int)
+                or not isinstance(maximum, int)
+                or minimum < 0
+                or maximum < minimum
+            ):
+                raise RuntimeError(
+                    f"主动窗口数量配置无效：{min_key} 和 {max_key} 必须是非负整数，且下限不得大于上限"
+                )
+            ranges.append((minimum, maximum))
+        return ranges[0], ranges[1]
+
     async def generate(
         self,
         target: date,
@@ -147,6 +178,7 @@ class DailyPlanGenerator:
                 update_theme_mood=include_schedule,
             )
         except RuntimeError as exc:
+            logger.error("[Virtual Life] Plan generation failed persona=%s: %s", persona.id, exc)
             return DailyPlan(
                 date=target.isoformat(),
                 persona_id=persona.id,
@@ -307,7 +339,9 @@ class DailyPlanGenerator:
         try:
             settings = self._settings()
             prompt_settings = self._prompt_settings()
-            friend_cap, group_cap = self._window_budget_caps()
+            friend_range, group_range = (
+                self._window_count_ranges() if include_schedule else (None, None)
+            )
             variables = {
                 "mode": mode,
                 "date": target.isoformat(),
@@ -359,20 +393,20 @@ class DailyPlanGenerator:
                     "empty array for solitary activities and never invent IDs.\n"
                     + relationship_context
                 )
-            if include_schedule and (friend_cap is not None or group_cap is not None):
+            if include_schedule and (friend_range is not None or group_range is not None):
                 limits = []
-                if friend_cap is not None:
-                    limits.append(
-                        f"面向好友（audience 为 private 或 both）的 proactive_windows "
-                        f"数量不得超过 {friend_cap} 个"
-                    )
-                if group_cap is not None:
-                    limits.append(
-                        f"面向群聊（audience 为 group 或 both）的 proactive_windows "
-                        f"数量不得超过 {group_cap} 个"
-                    )
+                for label, audience, count_range in (
+                    ("好友", "private", friend_range),
+                    ("群聊", "group", group_range),
+                ):
+                    if count_range is not None:
+                        minimum, maximum = count_range
+                        limits.append(
+                            f"面向{label}（audience 为 {audience} 或 both）的 proactive_windows "
+                            f"数量至少 {minimum} 个且不得超过 {maximum} 个"
+                        )
                 base_prompt += (
-                    "\n\n主动消息预算约束：proactive_windows 数量必须与每日主动消息预算一致。"
+                    "\n\n主动窗口数量约束："
                     + "；".join(limits)
                     + "。audience 为 both 的窗口同时计入好友与群聊。"
                 )
@@ -430,16 +464,17 @@ class DailyPlanGenerator:
                             for item in raw_windows
                             if str(item.get("audience", "both")) in {"both", "group"}
                         )
-                        if friend_cap is not None and friend_count > friend_cap:
-                            raise ValueError(
-                                f"proactive_windows 面向好友数量 {friend_count} "
-                                f"超过预算上限 {friend_cap}"
-                            )
-                        if group_cap is not None and group_count > group_cap:
-                            raise ValueError(
-                                f"proactive_windows 面向群聊数量 {group_count} "
-                                f"超过预算上限 {group_cap}"
-                            )
+                        for label, count, count_range in (
+                            ("好友", friend_count, friend_range),
+                            ("群聊", group_count, group_range),
+                        ):
+                            if count_range is not None:
+                                minimum, maximum = count_range
+                                if not minimum <= count <= maximum:
+                                    raise ValueError(
+                                        f"proactive_windows 面向{label}数量 {count} "
+                                        f"不在允许范围 {minimum}–{maximum} 内"
+                                    )
                         if not isinstance(bonus, dict):
                             raise ValueError("budget_bonus must be an object")
                     outfit: dict | None = None
